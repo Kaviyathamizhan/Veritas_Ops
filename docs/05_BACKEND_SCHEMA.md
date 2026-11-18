@@ -2,18 +2,19 @@
 
 ## VeritasOps: Strongly Typed Data Contracts & Schemas
 
-**Version:** 1.1 (Cloud-First & Audit-Traceable)  
+**Version:** 1.2 (Hybrid Architecture & Resource-Telemetry Enabled)  
 **Status:** Approved Schema Specification  
 
 ---
 
-## 1. Design Principles
+## 1. Hardware Constraints and Resource Management
 
-1. **End-to-End Provenance**: Every retrieved passage, claim, and citation must trace to an authentic GitHub document ID and canonical URL.
-2. **Deterministic Identifiers**: Use structured composite IDs (`{repository}:{source_type}:{source_id}`) across documents and chunks.
-3. **Identical Chunk IDs across Sparse & Dense Indexes**: The Qdrant vector store and the local `rank-bm25` index must share identical `chunk_id` strings for reliable Reciprocal Rank Fusion.
-4. **Cloud Inference Traceability**: Store operational metadata (provider, model ID, latency, token usage, estimated cost) for every query and evaluation run.
-5. **Zero Secret Persistence**: API keys, credentials, or private headers must **never** be stored in database records, payloads, logs, or API responses.
+### 1.1 Development Hardware Specifications
+- **Hardware Profile**: Intel Core i5-1235U, 8.00 GB RAM (~7.69 GB usable), Intel UHD Graphics (128 MB VRAM), Windows 11 64-bit.
+- **Data Model Memory Constraints**:
+  - All schemas must serialize and deserialize efficiently using Pydantic v2.
+  - Streaming readers must process `.jsonl` files line-by-line using Python generators (`yield`) without loading large lists of model instances into workstation RAM.
+  - Telemetry schemas explicitly capture process memory consumption (`rss_ram_mb`) alongside token and latency metrics.
 
 ---
 
@@ -56,12 +57,12 @@ class DocumentChunk(BaseModel):
 ```
 
 ### 2.3 Local Embedding Cache Schema
-To prevent redundant calls to cloud embedding APIs, generated vectors are stored locally in `data/cache/embeddings.jsonl`:
+To prevent redundant cloud API calls, generated vectors are stored locally in `data/cache/embeddings.jsonl`:
 
 ```python
 class EmbeddingCacheEntry(BaseModel):
     text_sha256: str             # SHA256 hash of the normalized chunk text
-    model_id: str                # e.g. "BAAI/bge-small-en-v1.5"
+    model_id: str                # e.g. "BAAI/bge-small-en-v1.5" or "mock-embed"
     embedding_dim: int           # e.g. 384
     vector: List[float]          # Dense vector floats
     created_at: str              # ISO-8601 timestamp
@@ -83,10 +84,13 @@ class DocumentRelationship(BaseModel):
 
 ## 3. Investigation & Agent Runtime State
 
-Typed LangGraph state tracking the complete investigation turn:
+Typed LangGraph state tracking the complete investigation turn, including execution mode and RAM profiling:
 
 ```python
 class AgentState(TypedDict):
+    # Execution Mode
+    execution_mode: str          # "mock" | "cloud" | "deployment"
+    
     # Input & Classification
     original_question: str
     current_query: str
@@ -112,14 +116,15 @@ class AgentState(TypedDict):
     citations: List[CitationItem]
     limitations: List[str]
     
-    # Cloud Operational Metadata
-    llm_provider: str            # "groq" | "gemini" | "huggingface"
-    llm_model: str               # "llama-3.1-8b-instant" | "gemini-1.5-flash"
-    embedding_model: str         # "BAAI/bge-small-en-v1.5"
-    reranker_model: str          # "cross-encoder/ms-marco-MiniLM-L-6-v2" | "none (rrf_fallback)"
+    # Hardware & Cloud Telemetry
+    llm_provider: str            # "groq" | "gemini" | "huggingface" | "mock"
+    llm_model: str               # "llama-3.1-8b-instant" | "mock-llm"
+    embedding_model: str         # "BAAI/bge-small-en-v1.5" | "mock-embed"
+    reranker_model: str          # "cross-encoder" | "none (rrf_fallback)" | "mock"
+    peak_ram_mb: float           # Peak memory during request execution
     latency_breakdown_ms: Dict[str, float]
     token_usage: Dict[str, int]  # {"prompt_tokens": N, "completion_tokens": M, "total_tokens": T}
-    estimated_cost_usd: float    # $0.000 for free tiers
+    estimated_cost_usd: float    # $0.000 for free tiers and mock mode
     final_status: str            # "answered" | "abstained" | "quota_exhausted" | "error"
 ```
 
@@ -154,7 +159,8 @@ class CitationItem(BaseModel):
 {
   "repository": "langchain-ai/langgraph",
   "question": "Which issue reported the tool injection bug, and which PR resolved it?",
-  "source_type_filter": ["issue", "pull_request"]
+  "source_type_filter": ["issue", "pull_request"],
+  "execution_mode": "cloud"
 }
 ```
 
@@ -179,10 +185,12 @@ class CitationItem(BaseModel):
   ],
   "limitations": [],
   "metadata": {
+    "execution_mode": "cloud",
     "retrieval_attempts": 1,
     "verification_status": "passed",
     "cloud_provider": "groq",
     "llm_model": "llama-3.1-8b-instant",
+    "peak_ram_mb": 184.2,
     "latency_ms": 782.4,
     "tokens": {
       "prompt_tokens": 820,
@@ -215,6 +223,7 @@ class EvaluationQuestion(BaseModel):
 class ExperimentResult(BaseModel):
     experiment_id: str           # "EXP_E3_HYBRID_RRF"
     question_id: str             # "Q001"
+    execution_mode: str          # "cloud" | "mock"
     configuration_name: str      # "hybrid_rrf_no_reranker"
     retrieved_chunk_ids: List[str]
     generated_answer: str
@@ -226,6 +235,7 @@ class ExperimentResult(BaseModel):
     retrieval_attempts: int
     llm_provider: str
     latency_ms: float
+    peak_ram_mb: float           # Measured during ablation run
     total_tokens: int
     estimated_cost_usd: float
     created_at: str

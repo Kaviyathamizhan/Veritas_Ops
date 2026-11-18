@@ -1,6 +1,6 @@
 # VeritasOps: Unresolved Technical Decisions & Unverified Assumptions
 
-**Document Version:** 1.0  
+**Document Version:** 1.2  
 **Date:** 2026-11-18  
 **Status:** Open for User Review & Explicit Choice  
 
@@ -8,7 +8,7 @@
 
 ## 1. Unverified Free-Tier Cloud Assumptions
 
-The following items are based on documented vendor specifications and must be verified with active API tokens during Phase 4 and Phase 7:
+The following items are based on documented vendor specifications and will be validated live during Phase 4 and Phase 7:
 
 | Item | Service / Provider | Documented Free Limit | Risk / Assumption | Verification Plan |
 | :--- | :--- | :--- | :--- | :--- |
@@ -22,22 +22,17 @@ The following items are based on documented vendor specifications and must be ve
 
 ## 2. Unresolved Technical Decisions (User Guidance Welcomed)
 
-1. **Primary Default LLM Cloud Provider**:
-   - *Option A (Recommended)*: **Groq (`llama-3.1-8b-instant`)** — Ultra-fast generation (<1s latency), generous 14.4k requests/day free tier.
-   - *Option B*: **Google Gemini (`gemini-1.5-flash`)** — Large context window (1M tokens), generous 1,500 RPD free tier.
-   - *Decision Status*: Both are supported via the `LLMProvider` abstraction. Defaulting to `groq` in `.env.example`, easily switched via `LLM_PROVIDER=gemini`.
+1. **Default Startup Execution Mode**:
+   - *Option A (Recommended)*: **`EXECUTION_MODE=mock`** — Default out-of-the-box mode so a fresh clone runs tests immediately without needing any API keys.
+   - *Option B*: **`EXECUTION_MODE=cloud`** — Default expects user to fill `.env` with Groq/Gemini and HF keys.
+   - *Current Stance*: Default set to `mock` for zero-friction setup and tests; easily toggled to `cloud` in `.env`.
 
-2. **Primary Embedding Cloud Provider**:
-   - *Option A (Recommended)*: **Hugging Face Serverless Inference API (`BAAI/bge-small-en-v1.5`)** — Standard open 384d embedding model, free with standard HF token.
-   - *Option B*: **Google Gemini (`text-embedding-004`)** — 768d vector, reliable cloud uptime.
-   - *Decision Status*: Defaulting to Hugging Face with disk caching.
+2. **Primary Cloud LLM Choice**:
+   - *Option A (Recommended)*: **Groq (`llama-3.1-8b-instant`)** — Extremely fast generation (<1s latency), generous 14.4k requests/day free tier.
+   - *Option B*: **Google Gemini (`gemini-1.5-flash`)** — Massive context window (1M tokens), generous 1,500 RPD free tier.
+   - *Current Stance*: Both supported via `LLMProvider`. Default set to `groq`.
 
 3. **Cloud Reranker vs. Non-ML RRF Fallback as Baseline**:
    - *Option A (Recommended)*: **Use Non-ML RRF Fallback as standard default** (`RERANKER_PROVIDER=none`), enabling cloud reranker only during ablation study Phase 9. This ensures 100% of standard queries use zero reranker API quota.
    - *Option B*: Use Cohere Rerank API or HF cross-encoder for all queries.
-   - *Decision Status*: Default set to `none` (pure RRF ranking) to maximize reliability and preserve free quotas.
-
-4. **Web UI Presentation Technology**:
-   - *Option A (Recommended)*: **Streamlit** — Rapid development, native Python, perfect for Hugging Face Spaces free hosting.
-   - *Option B*: **FastAPI + Vanilla HTML/Tailwind CSS** — Single service, lower memory overhead.
-   - *Decision Status*: Streamlit on Hugging Face Spaces for Phase 10 demo.
+   - *Current Stance*: Default set to `none` (pure RRF ranking) to maximize reliability and preserve free quotas.

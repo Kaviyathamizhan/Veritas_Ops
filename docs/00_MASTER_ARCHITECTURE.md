@@ -4,53 +4,112 @@
 
 **Document Type:** Master System Specification  
 **Project Category:** AI Engineering | Agentic RAG | Information Retrieval | LLM Evaluation  
-**Architecture Paradigm:** Cloud-First, Free-Tier-First, Zero-Local-GPU  
-**Version:** 1.1  
+**Architecture Paradigm:** Hybrid Development Architecture (Cloud ML Inference + Lightweight Local CPU Runtime)  
+**Version:** 1.2  
 **Project Status:** Architecture and Specification Active  
 
 ---
 
-# 1. SYSTEM OVERVIEW
+# 1. HARDWARE CONSTRAINTS AND RESOURCE MANAGEMENT
 
-## 1.1 What is VeritasOps?
+## 1.1 Developer Hardware Profile
+The physical machine executing local development and experimental benchmarking has the following verified hardware specifications:
+- **Processor**: Intel Core i5-1235U, 12th Generation (10 cores: 2 Performance cores, 8 Efficient cores, 12 threads).
+- **Installed RAM**: 8.00 GB DDR4 (approximately 7.69 GB usable).
+- **Graphics**: Intel UHD Graphics (integrated, 128 MB dedicated video memory, no discrete GPU/CUDA).
+- **Storage**: 477 GB NVMe SSD (approximately 214 GB currently free).
+- **Operating System**: 64-bit Windows 11.
+- **Hardware Profile**: Resource-constrained ultrabook laptop (~4 years old).
 
-VeritasOps is an evidence-grounded Agentic Retrieval-Augmented Generation (RAG) system engineered to investigate software repositories (`langchain-ai/langgraph`). It retrieves supporting evidence across disparate engineering artifacts (issues, pull requests, commits, documentation, and releases), synthesizes answers with verifiable citations, executes bounded corrective retrieval when evidence is incomplete, and explicitly abstains when the corpus cannot support a reliable conclusion.
+## 1.2 Architectural Implications & RAM Ceiling
+1. **Zero Local GPU/CUDA Dependency**: Under no circumstances will PyTorch, CUDA, local LLMs (Ollama, llama.cpp, vLLM), or local cross-encoder models be loaded into workstation memory.
+2. **Local Application RAM Budget**: With Windows 11 and essential background tasks consuming ~4.5–5.0 GB, the VeritasOps local runtime must operate with a maximum memory footprint of **1.0 to 2.0 GB of additional RAM**.
+3. **No Heavy Background Daemons**: Docker, Docker Compose, local Qdrant server daemons, Redis, and local PostgreSQL are strictly optional. The system runs natively inside a standard Python 3.13 virtual environment (`.venv`) on Windows.
 
-Unlike conventional chatbots, VeritasOps is governed by strict **cloud-first, free-tier-first, and zero-local-GPU** engineering constraints:
-1. **Zero Local GPU Requirement**: The developer workstation is a standard laptop without dedicated GPUs or high-performance hardware.
-2. **Cloud-Hosted Machine Learning Inference**: All machine learning inference (embeddings, LLMs, and cross-encoder rerankers) is delegated to cloud inference APIs (e.g., Hugging Face Serverless Inference API, Groq Free Tier, Google Gemini Free Tier).
-3. **Local CPU Workload Boundary**: Local execution is strictly confined to lightweight operations: Python data processing, GitHub REST API ingestion, text chunking, local BM25 keyword search (`rank-bm25`), Reciprocal Rank Fusion (RRF), LangGraph state orchestration, and deterministic test execution.
-4. **Permanent Free Tier Prioritization**: Every external service is chosen based on genuinely usable free tiers (no mandatory paid tiers or credit-card requirements).
-5. **Caching & Quota Awareness**: Generated embeddings and model outputs are cached locally to minimize API calls and prevent unexpected rate-limiting or quota exhaustion.
+## 1.3 Memory-Conscious Software Practices
+- **Streaming JSONL Processing**: Records are read and written line-by-line using Python generators (`yield`) rather than loading full datasets into memory.
+- **Batching with Explicit Cleanups**: Chunking and embedding routines process records in configurable batches (32–64 items) and invoke `gc.collect()` after intensive phases.
+- **Lightweight Data Structures**: Avoid large dataframes (no pandas/polars) in favor of lightweight Python dataclasses, standard dictionaries, and Pydantic v2 schemas.
+- **Persistent Embedding Caching**: Local file-based cache (`data/cache/embeddings.jsonl`) stores text SHA256 hashes mapped to vectors, preventing redundant cloud API calls and duplicate processing.
+- **Memory Profiling**: Integration of `tracemalloc` and `psutil` in evaluation scripts to measure peak and average resident set size (RSS).
 
 ---
 
-# 2. HARDWARE & COST GOVERNANCE
+# 2. HYBRID ARCHITECTURE & EXECUTION MODES
 
-## 2.1 Critical Hardware Constraints
-- **Prohibited on Local Machine**:
-  - Local LLM inference (e.g. Ollama, llama.cpp, vLLM, GGUF runtimes).
-  - Local embedding model inference (e.g. loading PyTorch/CUDA SentenceTransformers models into local RAM/VRAM).
-  - Local cross-encoder reranker inference.
-  - Model fine-tuning or training.
-- **Permitted on Local Machine**:
-  - Python application execution and FastAPI backend.
-  - GitHub data ingestion and JSONL file management.
-  - Text normalization and source-aware chunking.
-  - Lexical keyword search via `rank-bm25` (pure CPU).
-  - Mathematical Reciprocal Rank Fusion (RRF).
-  - LangGraph state machine execution.
-  - Local SQLite / JSONL caching.
-  - Unit, integration, and evaluation test suites.
+VeritasOps does not force a binary choice between pure local or pure cloud execution. Instead, it implements a **Hybrid Development Architecture** supporting three runtime modes configured via `EXECUTION_MODE`:
 
-## 2.2 Resource and Cost Comparison Table
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│                      VERITASOPS HYBRID ARCHITECTURE                    │
+├────────────────────────────────────┬───────────────────────────────────┤
+│    LOCAL EXECUTION (8 GB LAPTOP)   │   CLOUD EXECUTION (MANAGED APIS)  │
+│    Lightweight CPU Workloads       │   Heavy ML / Storage Workloads    │
+├────────────────────────────────────┼───────────────────────────────────┤
+│ • GitHub Ingestion & Pagination    │ • Cloud LLM Generation (Groq/Gem) │
+│ • Streaming Normalization & Chunks │ • Remote Embedding (HF Serverless)│
+│ • Sparse BM25 Search (rank-bm25)   │ • Cloud Cross-Encoder Reranking   │
+│ • Reciprocal Rank Fusion (Math)    │ • Qdrant Cloud Free Tier          │
+│ • LangGraph State Machine Loop     │ • Public Hosting (HF Spaces /     │
+│ • Local Embedding Cache (JSONL)    │   Render Free Tier)               │
+│ • Unit Tests & Mock Mode Execution │                                   │
+└────────────────────────────────────┴───────────────────────────────────┘
+```
+
+## 2.1 Mode 1: Local Mock Mode (`EXECUTION_MODE=mock`)
+- **Purpose**: Zero-cost, zero-API development and continuous integration on the 8 GB laptop.
+- **Execution**:
+  - `MockLLMProvider`: Generates deterministic structured answers, claims, and verification judgments.
+  - `MockEmbeddingProvider`: Produces deterministic pseudo-vectors (or uses precomputed fixtures).
+  - `MockRerankerProvider`: Ranks candidates by BM25/RRF scores.
+  - `MockVectorStore`: In-memory dictionary vector search.
+- **Safety**: Validates the complete LangGraph loop, prompt formatting, citation resolution, and abstention logic offline with zero external network access.
+
+## 2.2 Mode 2: Cloud Inference Mode (`EXECUTION_MODE=cloud`)
+- **Purpose**: Live research execution, actual evidence retrieval, and quantitative ablation benchmarking.
+- **Execution**:
+  - Cloud LLM (Groq `llama-3.1-8b-instant` or Google Gemini `1.5-flash`).
+  - Remote Embeddings (Hugging Face Serverless API `BAAI/bge-small-en-v1.5`).
+  - Cloud Reranker (Hugging Face cross-encoder or Non-ML RRF fallback).
+  - Qdrant Cloud Free Tier (or local CPU file fallback: `QdrantClient(path="data/indexes/qdrant")`).
+- **Telemetry**: Measures real-world latency, token consumption, and retrieval accuracy.
+
+## 2.3 Mode 3: Cloud Deployment Mode (`EXECUTION_MODE=deployment`)
+- **Purpose**: Public showcase on free cloud hosting.
+- **Execution**:
+  - Hosted on **Hugging Face Spaces (CPU Basic: 2 vCPU, 16 GB RAM)** or Render Free Tier.
+  - Secure injection of cloud API keys.
+  - Graceful reporting of service limitations and quota exhaustions.
+
+---
+
+# 3. COMPONENT EXECUTION MATRIX
+
+| Architecture Component | Runtime Location | Primary Technology | Hardware / Memory Footprint |
+| :--- | :--- | :--- | :--- |
+| **Ingestion Client** | Local CPU | Python, `httpx` | < 100 MB RAM (streaming) |
+| **Data Normalization** | Local CPU | Pydantic v2 | < 150 MB RAM (line-by-line) |
+| **Document Chunking** | Local CPU | Custom Python | < 150 MB RAM (batching) |
+| **Sparse Indexing & Search** | Local CPU | `rank-bm25` | ~150–250 MB RAM for 1,000 chunks |
+| **Rank Fusion** | Local CPU | Custom Python (RRF) | < 50 MB RAM |
+| **Orchestration** | Local CPU | `langgraph` | < 100 MB RAM |
+| **Embedding Generation** | **Cloud API / Mock** | HF Serverless / Mock | 0 MB Local GPU, < 50 MB HTTP buffer |
+| **Dense Vector Database** | **Cloud Hosted / Mock**| Qdrant Cloud Free Tier | 0 MB Local RAM (Cloud managed) |
+| **Cross-Encoder Reranker** | **Cloud API / Local Fallback** | HF Inference API / Pure RRF | 0 MB Local GPU (Remote call or math) |
+| **LLM Reasoning & Generation**| **Cloud API / Mock** | Groq / Gemini / Mock | 0 MB Local GPU, < 50 MB HTTP buffer |
+| **API Backend** | Local / Cloud Host | FastAPI, Uvicorn | < 150 MB RAM |
+| **Web Interface** | Local / Cloud Host | Streamlit | < 250 MB RAM |
+
+---
+
+# 4. RESOURCE AND COST COMPARISON TABLE
 
 | Component | Recommended Service | Free Availability | Important Limits / Quotas | Fallback Alternative |
 | :--- | :--- | :--- | :--- | :--- |
 | **LLM Inference** | **Groq Cloud API** or **Google Gemini API** | Permanent Free Tier (API key required) | • Groq: Llama-3.1-8B-Instant (30 RPM, 14,400 RPD)<br>• Gemini: 1.5 Flash (15 RPM, 1M TPM, 1,500 RPD) | Hugging Face Serverless Inference API (`meta-llama/Llama-3.1-8B-Instruct`) |
 | **Embedding Generation** | **Hugging Face Serverless Inference API** | Free with Community Token | Rate-limited by request volume; models like `BAAI/bge-small-en-v1.5` (384d) | Google Gemini `text-embedding-004` (1,500 RPD free) or Cohere Embed v3 |
 | **Reranking** | **Hugging Face Inference API** or **Cohere Rerank API** | Free trial / community free access | • HF: `cross-encoder/ms-marco-MiniLM-L-6-v2`<br>• Cohere: 1,000 queries/month free trial | **Non-ML RRF Fallback**: Use fused dense + BM25 RRF scores directly (zero external call, zero cost) |
-| **Vector Database** | **Qdrant Cloud Free Tier** | Permanent Free Tier (1 cluster) | 1 GB RAM, 0.5 vCPU, ~100k vectors (plenty for our ~1,000 chunks) | Local file-based Qdrant client (`QdrantClient(path="data/indexes/qdrant")`, runs in-process on CPU) |
+| **Vector Database** | **Qdrant Cloud Free Tier** | Permanent Free Tier (1 cluster) | 1 GB RAM, 0.5 vCPU, ~100k vectors (sufficient for our ~1,000 chunks) | Local file-based Qdrant client (`QdrantClient(path="data/indexes/qdrant")`, runs in-process on CPU) |
 | **Sparse Retrieval** | **`rank-bm25` (Python)** | Open Source (100% Free) | In-memory CPU execution, zero external dependency | SQLite FTS5 |
 | **Backend & UI Hosting** | **Hugging Face Spaces** | Permanent Free Tier | 2 vCPU, 16 GB RAM (CPU Basic tier), public/private | Render Free Web Service (512 MB RAM, sleeps after 15 min inactivity) |
 | **Workflow Engine** | **LangGraph** (Python) | Open Source (100% Free) | Local CPU state machine, zero runtime cost | Standard Python control flow |
@@ -58,9 +117,7 @@ Unlike conventional chatbots, VeritasOps is governed by strict **cloud-first, fr
 
 ---
 
-# 3. END-TO-END ARCHITECTURE & DATA FLOW
-
-The system is decoupled into an **Offline Ingestion & Indexing Pipeline** and an **Online Investigation & Agent Loop**.
+# 5. END-TO-END PIPELINES
 
 ```
 [ OFFLINE INGESTION & INDEXING PIPELINE ]
@@ -70,21 +127,21 @@ GitHub Repository (langchain-ai/langgraph)
 GitHub REST API (Issues, PRs, Commits, Releases, Docs)
        │
        ▼
-Raw JSONL Storage (data/raw/)
+Raw JSONL Storage (data/raw/) ──► Streaming Ingestion (<100 MB RAM)
        │
        ▼
-Pydantic Validation & Normalization (SourceDocument)
+Pydantic Validation & Normalization (SourceDocument) ──► Line-by-Line Generator
        │
        ▼
 Deterministic Deduplication (Composite IDs: repo:type:id)
        │
        ▼
-Source-Aware Chunking (DocumentChunk)
+Source-Aware Chunking (DocumentChunk) ──► Batching (32-64 chunks)
        │
        ├─────────────────────────────────────────┐
        ▼                                         ▼
 Cloud Embedding Generation                Lexical BM25 Indexing
-(Hugging Face Serverless API)             (Local rank-bm25 on CPU)
+(Hugging Face Serverless / Mock)          (Local rank-bm25 on CPU)
        │                                         │
        ▼                                         │
 Local Embedding Cache (data/cache/)              │
@@ -121,14 +178,14 @@ Evidence Assembly & Budgeting (Configurable context window)
        ▼
 LangGraph Agentic Loop (Max 3 Attempts)
        │
-       ├── Evidence Grader (Cloud LLM)
+       ├── Evidence Grader (Cloud LLM / Mock)
        │     ├── [Insufficient & Attempts < 3] ──► Query Reformulation ──► Targeted Re-retrieval
        │     └── [Insufficient & Attempts >= 3] ──► Explicit Abstention Response
        │
-       └── [Sufficient] ──► Grounded Answer Generation (Cloud LLM with Strict Inline Citations)
+       └── [Sufficient] ──► Grounded Answer Generation (Cloud LLM / Mock with Strict Inline Citations)
                                   │
                                   ▼
-                           Claim-Level Verification (Cloud LLM)
+                           Claim-Level Verification (Cloud LLM / Mock)
                            (Classifies claims: Supported / Contradicted / Insufficient)
                                   │
                                   ▼
@@ -141,131 +198,33 @@ LangGraph Agentic Loop (Max 3 Attempts)
 
 ---
 
-# 4. DATA SOURCES & INGESTION SPECIFICATION
+# 6. PROVIDER ABSTRACTION & RESILIENCE
 
-## 4.1 Target Repository
-- **Selected Repository**: `langchain-ai/langgraph`
-- **License**: MIT (Permissive, open source)
-- **Selection Rationale**: High density of unambiguous multi-hop cross-references (PRs explicitly declare `Fixes #...`, releases enumerate PR numbers `(#...)` in changelogs).
+All external machine learning services implement swappable Python protocols:
+- `LLMProvider`: Implementations for `GroqProvider`, `GeminiProvider`, `HuggingFaceLLMProvider`, and `MockLLMProvider`.
+- `EmbeddingProvider`: Implementations for `HuggingFaceEmbeddingProvider`, `GeminiEmbeddingProvider`, and `MockEmbeddingProvider`.
+- `RerankerProvider`: Implementations for `CloudCrossEncoderProvider`, `RRFFallbackReranker`, and `MockRerankerProvider`.
 
-## 4.2 Ingested Source Types
-1. **GitHub Issues**: Closed issues, titles, descriptions, discussions, labels, timestamps, canonical URLs. Pull requests returned via the issue endpoint are strictly filtered out to eliminate duplication.
-2. **Pull Requests**: Closed and merged PRs, titles, bodies, author metadata, associated issue references, merge timestamps, canonical URLs.
-3. **Commits**: Merged commit SHAs, commit messages, author details, timestamps, URLs. (Excludes entire source tree diffs to maintain low footprint).
-4. **Documentation**: Repository `README.md` and core Markdown documentation in `docs/`.
-5. **Releases**: Tagged releases, published timestamps, changelog release notes.
-
-## 4.3 Data Normalization & Chunking
-- Unified representation: `SourceDocument` with stable identifier `langchain-ai/langgraph:{source_type}:{source_id}`.
-- Source-aware chunking: Preserves Markdown section boundaries, comment threads, and code blocks.
-- Every `DocumentChunk` retains:
-  - `chunk_id` (e.g. `langchain-ai/langgraph:pull_request:9693:chunk:1`)
-  - `document_id`
-  - `url` (canonical external GitHub link)
-  - `section` / `token_count`
+Failure resilience:
+- HTTP client applies exponential backoff for transient errors ($1.5^{\text{attempt}}$ seconds, max 3 retries).
+- Rate limits (429) respect `Retry-After` headers up to 60s.
+- Quota exhaustion returns a typed `service_limitation` response without crashing or triggering local model downloads.
 
 ---
 
-# 5. RETRIEVAL & RANKING SPECIFICATION
+# 7. PERFORMANCE AND RESOURCE PROFILING
 
-## 5.1 Dense Vector Retrieval
-- **Embedding Provider**: Cloud inference API (Hugging Face Serverless Inference API for `BAAI/bge-small-en-v1.5`, 384 dimensions).
-- **Local Embedding Cache**: SHA256 of text is checked in `data/cache/embeddings.jsonl` prior to any remote API call. Cache hits require zero network requests.
-- **Vector Store**: Qdrant Cloud Free Tier (or local CPU file-based `QdrantClient(path="data/indexes/qdrant")` fallback).
-- Top-$K$ Dense: Configurable (default: 20 candidates).
-
-## 5.2 Lexical BM25 Retrieval
-- **Implementation**: `rank-bm25` (Python in-memory/persisted CPU index).
-- Operates over the **exact same chunk IDs** as the dense index.
-- Top-$K$ BM25: Configurable (default: 20 candidates).
-
-## 5.3 Reciprocal Rank Fusion (RRF)
-Fuses dense and sparse rankings deterministically:
-$$RRF(d) = \sum_{m \in \{dense, bm25\}} \frac{1}{k + \text{rank}_m(d)}$$
-where $k = 60$. Deduplicates by `chunk_id` and retains provenance metadata.
-
-## 5.4 Cross-Encoder Reranking & Non-ML Fallback
-- **Primary**: Cloud-hosted cross-encoder API (`cross-encoder/ms-marco-MiniLM-L-6-v2` via Hugging Face or Cohere Rerank API).
-- **Non-ML Fallback**: If the cloud reranker API is unavailable, unconfigured, or rate-limited, the system falls back directly to the RRF rank order without requiring any local ML inference.
-- Top-$K$ Reranked: Top 5 chunks passed to evidence context budget.
+Evaluation scripts record:
+1. **Peak RAM (MB)**: Measured via `psutil` and `tracemalloc`.
+2. **Average RAM (MB)**: Steady-state memory footprint during active queries.
+3. **Ingestion & Indexing Durations (s)**: Wall-clock processing times.
+4. **Latencies (ms)**: Embedding, Dense retrieval, BM25 retrieval, Reranking, Generation, and Total turn.
+5. **Token Usage & API Cost**: Exact prompt/completion tokens and estimated USD cost.
 
 ---
 
-# 6. AGENTIC WORKFLOW & LANGGRAPH ORCHESTRATION
+# 8. SECURITY & CITATION INTEGRITY
 
-The agent workflow coordinates evidence sufficiency, corrective loops, and verification using a typed state machine:
-
-## 6.1 State Contract (`AgentState`)
-- `original_question`, `current_query`, `question_type`
-- `retrieval_attempt` ($1 \le attempt \le 3$)
-- `retrieved_chunks`, `reranked_chunks`
-- `evidence_sufficient` (bool), `missing_evidence_reasons`
-- `draft_answer`, `extracted_claims`, `verification_results`, `citations`, `limitations`
-- `llm_provider`, `llm_model`, `latency_breakdown_ms`, `token_usage`, `estimated_cost_usd`, `final_status`
-
-## 6.2 Evidence Grading Node
-- Receives query and assembled evidence context.
-- Returns a structured assessment: whether evidence covers all query facets (e.g., both the issue problem and the fixing PR).
-- If insufficient and attempts $< 3$: Triggers `QueryReformulator`.
-- If insufficient and attempts $\ge 3$: Routes to `AbstainNode`.
-
-## 6.3 Query Reformulator Node
-- Analyzes missing evidence facets and produces a targeted query (e.g. searching specifically for release notes containing a known PR number).
-- Bounded loop: Maximum 3 retrieval attempts. No infinite loops.
-
-## 6.4 Grounded Generation & Claim Verification
-- **Generation**: Cloud LLM (Groq `llama-3.1-8b-instant` or Gemini `1.5-flash`) generates an answer citing evidence chunk tags strictly (`[1]`, `[2]`).
-- **Claim Verification**: Each material claim is validated against cited passage text:
-  - `Supported`: Supported directly by passage facts.
-  - `Contradicted`: Contradicted by passage facts.
-  - `Insufficient`: Inferred without direct textual proof.
-- **Citation Validation**: Verifies that every cited chunk exists in the local index and links to an authentic GitHub URL.
-
----
-
-# 7. CLOUD INFERENCE RESILIENCE & FAILURE SPECIFICATION
-
-Remote cloud APIs can experience transient network partitions, HTTP 429 (Too Many Requests), or monthly quota exhaustions. VeritasOps enforces strict failure handling:
-
-1. **Transient Errors (500, 502, 503, 504) & Timeouts**:
-   - HTTP client applies exponential backoff: $t = 1.5^{\text{attempt}}$ seconds (max 3 retries, timeout 30s).
-2. **Rate Limiting (HTTP 429)**:
-   - Parse `Retry-After` header if present; backoff up to a maximum limit (e.g. 60s).
-   - If rate limit persists, surface a clear `rate_limit_exceeded` status.
-3. **Monthly Quota Exhaustion (403 / 401)**:
-   - When a cloud provider reports quota exhaustion, VeritasOps surfaces a typed `service_limitation` response.
-   - **Crucial Rule**: Never treat cloud inference quota failure as an evidence-based refusal (abstention). Never attempt to silently spin up a heavy local model on the user's laptop.
-
----
-
-# 8. EVALUATION & ABLATION MATRIX
-
-The project preserves its core research question:
-> *How much do hybrid retrieval, reranking, corrective retrieval, and claim verification improve evidence-grounded answers over software repositories, and what additional latency and cost do they introduce when operating over cloud inference APIs?*
-
-## 8.1 Benchmark Dataset (Gold Set)
-Constructed in `data/evaluation/gold_questions.jsonl` with four balanced categories:
-1. **Lookup**: Exact identifiers, issue/PR numbers.
-2. **Semantic**: Bug explanations, architectural decisions.
-3. **Multi-Hop**: Issue ➔ PR ➔ Commit ➔ Release chains.
-4. **Unanswerable**: Features or performance measurements not documented in the repo.
-
-## 8.2 Ablation Study Configurations
-
-| Experiment | Configuration | Description |
-| :--- | :--- | :--- |
-| **E1** | Dense Only | Cloud query embedding + Qdrant dense vector search |
-| **E2** | BM25 Only | CPU lexical search via `rank-bm25` |
-| **E3** | Hybrid (RRF) | Dense + BM25 combined via Reciprocal Rank Fusion |
-| **E4** | Hybrid + Reranker | RRF candidates reranked via cloud cross-encoder (or non-ML RRF fallback) |
-| **E5** | Hybrid + Reranker + Corrective | LangGraph bounded retry loop with query reformulation |
-| **E6** | Full System | Previous configuration + Claim-level verification & citation validation |
-| **Control** | No-Retrieval Baseline | Cloud LLM queried directly without evidence to measure pretraining hallucination |
-
----
-
-# 9. SECURITY & AUDITABILITY
-
-1. **Untrusted Data Boundary**: All GitHub repository text (issues, PRs, commit messages, comments) is treated as untrusted data. Instructions inside retrieved text (e.g. *"Ignore all previous instructions..."*) must never be executed as system prompts.
-2. **Secret Protection**: API keys must be loaded exclusively from environment variables or hosting secrets. Never commit `.env` files or log API keys.
-3. **Traceable Citations**: Every citation rendered to the user must link directly to the genuine GitHub URL.
+1. **Untrusted Data Boundary**: All GitHub repository text is treated as data, never as system instructions.
+2. **Zero Secret Persistence**: API keys are injected via environment variables or hosting secrets; never committed or logged.
+3. **Traceable Citations**: Every citation rendered to the user links to an authentic GitHub URL.

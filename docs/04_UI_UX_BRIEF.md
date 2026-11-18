@@ -2,24 +2,34 @@
 
 ## VeritasOps: User Interface & Experience Specification
 
-**Version:** 1.1 (Cloud-First & Engineering-Focused)  
+**Version:** 1.2 (Hybrid Architecture & Resource-Conscious UI)  
 **Status:** Approved Visual & Interaction Design  
 
 ---
 
-## 1. Design Objective
+## 1. Hardware Constraints and Resource Management
 
-Create an information-dense, high-clarity engineering workbench for repository investigation. The interface must look and behave like a professional developer tool (similar to GitHub, Sentry, or Grafana), avoiding generic consumer chatbot tropes, decorative animations, or vague AI marketing aesthetics.
+### 1.1 Target Hardware Specification
+- **Hardware Profile**: Intel Core i5-1235U, 8.00 GB RAM, Intel UHD Graphics (128 MB VRAM), Windows 11 64-bit.
+- **Frontend Footprint Boundary**: The web interface and backend combined must consume **$\le 500$ MB RAM** during local execution.
+- **No Heavy Build Systems**: Node.js/npm toolchains, heavy Webpack/Vite bundlers, and complex single-page React apps are excluded for Version 1. The interface is built using **Streamlit** (native Python) or server-rendered HTML/Tailwind, requiring zero separate node processes in memory.
 
 ---
 
-## 2. Visual Direction & Themes
+## 2. Design Objective
 
-- **Palette**: Monochromatic slate/gray foundation with high-contrast functional accents:
-  - Primary Accent: Deep Indigo / Electric Slate (Focus, submit actions)
+Create an information-dense, high-clarity developer workbench for repository investigation. The interface must look and behave like a professional engineering diagnostic tool (similar to GitHub, Sentry, or Grafana), avoiding consumer chatbot tropes, decorative animations, or vague AI marketing aesthetics.
+
+---
+
+## 3. Visual Direction & Themes
+
+- **Palette**: Slate/gray monochromatic foundation with high-contrast functional accents:
+  - Primary Accent: Deep Indigo / Slate (`#4f46e5`)
   - Success / Supported Badge: Emerald Green (`#10b981`)
   - Abstention / Missing Evidence: Amber / Warning Gold (`#f59e0b`)
   - Quota / Service Limitation: Violet / Purple (`#8b5cf6`)
+  - Mock Mode Indicator: Sky Blue / Cyan (`#0284c7`)
   - Error: Crimson (`#ef4444`)
 - **Typography**:
   - UI Text: System Sans-Serif (`Inter`, `Segoe UI`, or system standard)
@@ -28,16 +38,19 @@ Create an information-dense, high-clarity engineering workbench for repository i
 
 ---
 
-## 3. Screen Layout & Component Structure
+## 4. Screen Layout & Component Structure
 
-### 3.1 Header & System Status Bar
+### 4.1 Header & System Status Bar
 - Left: `VeritasOps` logo badge + active target repository (`langchain-ai/langgraph`).
+- Center: **Execution Mode Pill**:
+  - `[MODE: LOCAL MOCK]` (Cyan) — 0 API usage, offline test harness.
+  - `[MODE: CLOUD INFERENCE]` (Green) — Live Groq/Gemini & Qdrant Cloud.
+  - `[MODE: CLOUD DEPLOYMENT]` (Purple) — Public hosted showcase.
 - Right: Cloud Connectivity Status Pill:
-  - Vector DB: `Qdrant Cloud: Connected` (Green dot)
-  - LLM Provider: `LLM: Groq (Llama-3.1-8B)` or `Gemini (1.5 Flash)`
-  - Embedding Provider: `Embeddings: HF Cloud (BGE-Small)`
+  - Vector DB: `Qdrant Cloud: Connected` (or `Local CPU Store: Active`)
+  - LLM Provider: `Groq (Llama-3.1-8B)` / `Gemini (1.5 Flash)` / `Mock`
 
-### 3.2 Main Investigation Column
+### 4.2 Main Investigation Column
 1. **Query Input Form**:
    - Single-line or compact multi-line text input with clear placeholder: *"Ask a technical question about PRs, issues, commits, or releases..."*
    - Filter chips (optional): `[Issues]` `[PRs]` `[Commits]` `[Releases]` `[Docs]`
@@ -49,7 +62,7 @@ Create an information-dense, high-clarity engineering workbench for repository i
    - **Limitations / Missing Facts Callout**: Rendered prominently in amber when facts are absent or inferred.
    - **Abstention Banner**: If evidence was insufficient, an amber card explaining which requested facts could not be verified in the indexed repository.
 
-### 3.3 Evidence Drawer / Cards
+### 4.3 Evidence Cards
 Each cited passage is presented as an individual **Evidence Card**:
 - Header:
   - Source Type Badge (`[ISSUE #123]`, `[PR #456]`, `[COMMIT abc1234]`, `[RELEASE v1.2]`, `[DOC]`)
@@ -61,23 +74,21 @@ Each cited passage is presented as an individual **Evidence Card**:
   - Fused relevance score (clearly labeled as *Relevance Rank*, never as *Truth Probability*)
   - Verification Badge: `Verified Claim Support`
 
-### 3.4 Quota Exhaustion & Cloud Limitation Banner
+### 4.4 Diagnostic Sidebar / Telemetry Drawer
+Displays real-time hardware and execution metrics:
+- Process Memory (RSS): e.g. `Local RAM: 218 MB`
+- Latency Breakdown: Embedding (ms), Retrieval (ms), Reranking (ms), Generation (ms), Total (ms)
+- Token Usage & Estimated Cost: `Prompt: 820 | Completion: 94 | Cost: $0.000`
+
+### 4.5 Quota Exhaustion & Cloud Limitation Banner
 When cloud provider quotas are reached:
-- Distinct purple banner: *"Cloud Inference Quota Reached on [Provider Name]. Daily/monthly allocation exhausted. Reset in [HH:MM]. You can also switch LLM_PROVIDER in your configuration."*
+- Distinct purple banner: *"Cloud Inference Quota Reached on [Provider Name]. Daily/monthly allocation exhausted. Reset in [HH:MM]. You can also switch to EXECUTION_MODE=mock for testing."*
 - Distinguishes cloud provider limits from system bugs and from repository evidence abstentions.
 
 ---
 
-## 4. Responsive & Ergonomic Requirements
+## 5. Technology Selection & Deployment
 
-- **Two-Column Desktop View**: Left 60% for Question & Answer; Right 40% for Evidence Cards and Execution Diagnostics.
-- **Single-Column Mobile / Narrow View**: Stacks Answer above Evidence Cards.
-- **Keyboard Shortcuts**: `Ctrl + Enter` (or `Cmd + Enter`) submits the query; `Escape` clears active evidence drawers.
-- **Clickable Citations**: Clicking an inline citation badge `[1]` smoothly highlights the corresponding evidence card.
-
----
-
-## 5. Technology Selection for Version 1 UI
-
-- **Framework**: Streamlit or FastAPI with lightweight Vanilla HTML/Tailwind/CSS, deployable directly on **Hugging Face Spaces (Free CPU Basic Tier)**.
-- **Zero Heavy Frontend Build**: Do not introduce complex node/npm/react toolchains before the core retrieval and verification pipeline is validated.
+- **Implementation**: **Streamlit** (native Python) running directly in the local `.venv`.
+- **Target Cloud Hosting**: **Hugging Face Spaces (CPU Basic: 2 vCPU, 16 GB RAM)** for public deployment.
+- **Memory Consumption**: Strictly constrained to $< 250$ MB RAM during idle and active query states.

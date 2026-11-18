@@ -1,6 +1,6 @@
 # VeritasOps Documentation CHANGELOG
 
-## Version 1.1 --- Cloud-First & Free-Tier Architectural Overhaul
+## Version 1.2 --- Hybrid Architecture & Resource-Constrained (8 GB RAM) Specification
 
 **Date:** 2026-11-18  
 **Author:** Senior AI Systems Architect & ML Engineer  
@@ -8,37 +8,33 @@
 
 ---
 
-### 1. Hardware & Infrastructure Realignment (Zero Local GPU)
-- **Eliminated Local Model Execution**: Removed all assumptions that the developer's laptop runs local LLMs (e.g. Ollama/llama.cpp), local Sentence Transformers embedding models, or local cross-encoder models into RAM/VRAM.
-- **Defined Local CPU Boundary**: Restricted local computation strictly to lightweight, deterministic CPU tasks: GitHub API ingestion, data normalization, source-aware chunking, BM25 keyword search (`rank-bm25`), Reciprocal Rank Fusion (RRF), LangGraph orchestration, and pytest test execution.
-- **Cloud-First ML Delegation**: Re-routed all vector embedding generation, LLM reasoning, and cross-encoder reranking to managed cloud inference APIs.
+### 1. Actual Hardware Profile Codified
+- Documented developer machine specifications across every planning document:
+  - CPU: Intel Core i5-1235U, 12th Gen (10 cores, 12 threads).
+  - RAM: 8.00 GB installed (~7.69 GB usable).
+  - Graphics: Intel UHD Graphics (integrated, 128 MB VRAM, zero CUDA).
+  - Storage: 477 GB SSD (~214 GB free).
+  - OS: 64-bit Windows 11.
+- Established strict application RAM ceiling: **1.0 to 2.0 GB maximum additional memory** during local execution.
 
 ---
 
-### 2. Cost Governance & Free-Tier Optimization
-- **Resource and Cost Comparison Table Added**: Added a comprehensive comparison across LLM inference (Groq / Gemini / HF), embeddings (HF Serverless / Gemini), reranking (HF / Cohere / RRF Fallback), vector database (Qdrant Cloud Free Tier / local file fallback), and hosting (Hugging Face Spaces / Render).
-- **Embedded Caching Protocol**: Introduced a local SHA256 disk cache (`data/cache/embeddings.jsonl`) for remote embeddings to guarantee that identical text chunks are never embedded more than once over the cloud API.
-- **Non-ML RRF Reranking Fallback**: Specified a deterministic fallback that ranks candidates directly by their fused Reciprocal Rank Fusion scores if the cloud reranker API is unavailable, unconfigured, or quota-exhausted, avoiding local ML inference.
+### 2. Hybrid Development Architecture & 3 Execution Modes
+- Replaced binary local/cloud paradigm with a flexible **Hybrid Development Architecture**:
+  1. **Mode 1: Local Mock Mode (`EXECUTION_MODE=mock`)**: Zero-cost, zero-API offline execution. Uses deterministic mock providers (`MockLLMProvider`, `MockEmbeddingProvider`, `MockRerankerProvider`) for rapid feature development and offline CI testing on the 8 GB laptop.
+  2. **Mode 2: Cloud Inference Mode (`EXECUTION_MODE=cloud`)**: Real-world research execution using cloud free-tier APIs (Groq/Gemini, HF Serverless, Qdrant Cloud Free Tier).
+  3. **Mode 3: Cloud Deployment Mode (`EXECUTION_MODE=deployment`)**: Public showcase on Hugging Face Spaces (CPU Basic: 2 vCPU, 16 GB RAM).
 
 ---
 
-### 3. Cloud Provider Abstraction & Fault Tolerance
-- **Provider Protocol Abstractions**: Defined strongly typed Python protocols (`LLMProvider`, `EmbeddingProvider`, `RerankerProvider`) in `02_TRD.md` to prevent vendor lock-in and allow seamless switching between Groq, Gemini, and Hugging Face.
-- **Taxonomy of Non-Standard Outcomes**: Added explicit state differentiation in `03_APP_FLOW.md` and `04_UI_UX_BRIEF.md` between:
-  1. `status: abstained`: Evidence genuinely missing in repository (expected research behavior).
-  2. `status: quota_exhausted`: Cloud API quota reached (user alerted with reset window; no crashes).
-  3. `status: rate_limited`: Temporary HTTP 429 (handled via exponential backoff).
-  4. `status: error`: Network disconnect or unhandled exception.
+### 3. Strict RAM & Data Pipeline Management
+- **Streaming JSONL**: Enforced line-by-line streaming generators (`yield`) for data processing; prohibited loading complete datasets into RAM.
+- **Excluded Heavy Dependencies**: Prohibited pandas, polars, Docker Compose, Redis, local Postgres, local Qdrant daemons, and local LLM runtimes.
+- **Resource Telemetry**: Added `peak_ram_mb` and `avg_ram_mb` profiling via `tracemalloc` and `psutil` to the evaluation schemas and workflow.
 
 ---
 
-### 4. Implementation Phasing Reordering
-- **Local-First Verification**: Reordered the roadmap in `06_IMPLEMENTATION_PLAN.md` so that normalization, chunking, and BM25 indexing are built and tested locally before consuming any remote cloud API calls.
-- **Provider Verification Step**: Added explicit connectivity and credential smoke-tests prior to initiating batch embedding runs.
-- **Free Cloud Deployment**: Scheduled final application deployment to Hugging Face Spaces (Free CPU Basic Tier) or Render.
+## Version 1.1 --- Cloud-First & Free-Tier Architectural Overhaul
 
----
-
-### 5. Backend Schema & Security Hardening
-- **Operational Telemetry**: Expanded `AgentState` and `ExperimentResult` schemas to capture `llm_provider`, `llm_model`, `latency_breakdown_ms`, token usage (`prompt_tokens`, `completion_tokens`, `total_tokens`), and `estimated_cost_usd`.
-- **Zero-Secret Persistence Policy**: Enforced explicit rule forbidding the storage or transmission of API keys, authentication tokens, or private environment variables in database records, payloads, or API responses.
+**Date:** 2026-11-18  
+**Scope:** Initial transition from local model assumptions to cloud inference APIs and free-tier cost prioritization.

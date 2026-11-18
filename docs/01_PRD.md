@@ -2,122 +2,105 @@
 
 ## VeritasOps: Evidence-Grounded Agentic RAG for Software Repository Investigation
 
-**Version:** 1.1 (Cloud-First & Free-Tier Optimized)  
+**Version:** 1.2 (Hybrid Development Architecture & Resource-Constrained Optimization)  
 **Status:** Approved Specification  
 
 ---
 
 ## 1. Product Summary
 
-VeritasOps is a specialized repository-investigation system that answers technical questions about one selected public GitHub repository (`langchain-ai/langgraph`). It searches issues, pull requests, commits, documentation, and releases; retrieves supporting evidence; generates answers with source citations; attempts bounded corrective retrieval when evidence is incomplete; and explicitly abstains when the corpus cannot support a reliable answer.
+VeritasOps is an evidence-grounded repository-investigation system that answers technical questions about a target open-source repository (`langchain-ai/langgraph`). It indexes engineering artifacts across issues, pull requests, commits, documentation, and releases; retrieves supporting evidence; synthesizes answers with verifiable citations; performs bounded corrective retrieval when evidence is incomplete; and explicitly abstains when the corpus cannot support a reliable conclusion.
 
-The system is engineered under strict **cloud-first, free-tier-first, and zero-GPU local constraints**. All machine learning inference (embeddings, LLM generation, and reranking) is delegated to cloud inference APIs operating within free tiers, while local execution is strictly restricted to lightweight CPU operations (data ingestion, chunking, BM25 keyword search, reciprocal rank fusion, orchestration, and evaluation).
-
----
-
-## 2. Problem Statement
-
-Engineering knowledge is distributed across repository artifacts. A developer investigating a historical bug, regression, or architectural decision must connect issues, discussions, pull requests, commits, documentation, and releases. Keyword search misses semantically related material. Dense vector retrieval misses exact identifiers. Standard RAG overlooks cross-document provenance, hallucinates unsupported claims, cites irrelevant sources, and fails to recognize when retrieval has failed.
-
-VeritasOps resolves these problems through hybrid retrieval (Dense + BM25), Reciprocal Rank Fusion (RRF), cloud-based cross-encoder reranking (with non-ML RRF fallback), evidence sufficiency assessment, bounded corrective retrieval, claim verification, citation validation, and explicit abstention.
+The system is engineered as a **Hybrid Development Architecture** designed specifically for a resource-constrained developer workstation (8 GB RAM, integrated graphics, zero GPU). All heavy machine learning inference (embeddings, LLM reasoning, cross-encoder reranking) is delegated to cloud inference APIs (or simulated locally in zero-cost Mock Mode), while local workstation execution is strictly confined to lightweight, streaming, memory-conscious CPU operations.
 
 ---
 
-## 3. Hardware & Cost Constraints (Critical)
+## 2. Hardware Constraints and Resource Management
 
-1. **Zero Local GPU Requirement**: The user workstation is a standard laptop without high-performance computing or dedicated GPUs. Local execution must never run local LLMs (e.g. Ollama, llama.cpp), local Sentence Transformers embedding models, or local cross-encoder models.
-2. **Cloud-First ML Inference**: Embedding generation, LLM reasoning, and cross-encoder reranking must execute via managed cloud APIs (e.g., Hugging Face Serverless Inference API, Groq Free Tier, Google Gemini Free Tier, Cohere Free Tier).
-3. **Strict Free-Tier Cost Optimization**: Every component must prioritize permanently free open-source tools or generous free cloud tiers. No mandatory paid subscriptions or credit-card-gated services are required.
-4. **Quota-Aware Execution**: The system must track token usage, estimate API costs, cache remote responses, and handle cloud API rate limits and quota exhaustions gracefully without crashing or silently falling back to unviable local models.
+### 2.1 Actual Development Hardware Profile
+The developer's workstation has the following physical specifications:
+- **Processor**: Intel Core i5-1235U, 12th Generation (10 cores: 2 Performance cores, 8 Efficient cores, 12 threads).
+- **RAM**: 8.00 GB installed (approximately 7.69 GB usable).
+- **Graphics**: Intel UHD Graphics (integrated, 128 MB reported dedicated video memory; no discrete GPU/CUDA).
+- **Storage**: 477 GB total SSD (approximately 214 GB available).
+- **Operating System**: 64-bit Windows 11.
+- **Hardware Profile**: Resource-constrained laptop (approximately 4 years old).
 
----
-
-## 4. Product Objective & Research Question
-
-Build and empirically evaluate an evidence-grounded investigation workflow under real-world cloud API constraints:
-
-> *How much do hybrid retrieval, reranking, corrective retrieval, and claim verification improve evidence-grounded answers over software repositories, and what additional latency and cost do they introduce when operating over cloud inference APIs?*
-
----
-
-## 5. Target Users
-
-- **Software Developers & Maintainers**: Investigating historical bugs, regressions, and design decisions across issues, PRs, and commits.
-- **Open-Source Contributors**: Exploring unfamiliar repositories with verified citations.
-- **AI/ML Engineers**: Evaluating retrieval quality, agentic loops, faithfulness, and cost-latency trade-offs in RAG architectures.
+### 2.2 Architectural Implications
+1. **Zero Local GPU/CUDA Dependency**: Local execution must never load or run local LLMs (e.g., Ollama, llama.cpp, vLLM), local PyTorch/CUDA embedding models, or local cross-encoder models into memory.
+2. **Strict RAM Ceiling (1–2 GB Target)**: The operating system and background tasks consume ~4–5 GB of RAM. The VeritasOps local process must operate within a target budget of **1.0 to 2.0 GB of additional RAM**.
+3. **Streaming & Incremental Processing**:
+   - Datasets must never be loaded into RAM in their entirety.
+   - Ingestion, normalization, and chunking must use generator-based streaming over newline-delimited JSON (`.jsonl`).
+   - Pandoc, pandas, and large dataframe libraries are avoided in favor of lightweight Python data structures.
+4. **No Mandatory Local Infrastructure**: Docker, Docker Compose, local Qdrant server daemons, Redis, and local PostgreSQL are strictly optional. The system must run directly inside a standard Python virtual environment (`.venv`) on Windows.
 
 ---
 
-## 6. Core User Journeys
+## 3. Development Execution Modes
 
-1. **Standard Technical Investigation**: Select indexed repository, submit a question, receive a cited answer with clickable GitHub source links, view execution metadata (retrieval attempts, cloud provider used, latency, token count).
-2. **Multi-Hop Investigation**: Submit a complex question connecting an issue, a fixing PR, commit details, and the release version that delivered the fix.
-3. **Evidence-Based Abstention**: Submit an unanswerable question (e.g., missing metrics). The system performs bounded corrective retrieval, detects that evidence is missing, and explicitly abstains rather than hallucinating an answer.
-4. **Graceful Quota / Service Limitation**: If cloud inference quotas are exhausted or rate limits are reached, the system clearly informs the user of provider limits and retry windows, differentiating service limitations from evidence abstention or technical errors.
-5. **Evaluation Inspection**: Inspect benchmark metrics (Recall@k, MRR, NDCG, citation correctness, faithfulness, unsupported claim rate) comparing retrieval and agent configurations.
+To balance development speed, cost, and reproducibility, VeritasOps defines three distinct operational modes:
+
+### Mode 1: Local Mock Mode (`EXECUTION_MODE=mock`)
+- **Purpose**: Zero-cost, zero-API development and CI testing on the 8 GB laptop.
+- **Behavior**: Uses deterministic mock responses for LLM generation, mock/precomputed embeddings for retrieval, and non-ML ranking.
+- **Scope**: Validates GitHub parsing, chunking, BM25 indexing, LangGraph state machine transitions, citation resolution, and abstention logic without consuming external API quotas or requiring internet access.
+
+### Mode 2: Cloud Inference Mode (`EXECUTION_MODE=cloud`)
+- **Purpose**: Live system execution and experimental evaluation.
+- **Behavior**: Calls remote cloud APIs for embeddings (Hugging Face Serverless API / Gemini), dense vector search (Qdrant Cloud Free Tier), cross-encoder reranking (or non-ML RRF fallback), and generation (Groq / Gemini).
+- **Scope**: Real evidence retrieval, actual answer generation, claim verification, and ablation benchmarking.
+
+### Mode 3: Cloud Deployment Mode (`EXECUTION_MODE=deployment`)
+- **Purpose**: Public showcase and end-to-end demonstration.
+- **Behavior**: The application is packaged and deployed to free cloud hosting (e.g. Hugging Face Spaces Free CPU Basic Tier: 2 vCPU, 16 GB RAM).
+- **Scope**: Public FastAPI backend and interactive Streamlit UI with secure secret management and quota alert handling.
 
 ---
 
-## 7. Functional Requirements --- Must Have
+## 4. Problem Statement & Research Objective
 
-- **Repository Ingestion**: Ingest `langchain-ai/langgraph` issues, pull requests, commits, releases, and documentation via GitHub REST API with pagination and rate-limit handling.
-- **Provenance Preservation**: Retain canonical URLs, source types, IDs, timestamps, and parent document relationships end to end.
-- **Normalization & Deduplication**: Normalize raw data into typed `SourceDocument` schemas with stable identifiers (`repo:type:id`).
-- **Source-Aware Chunking**: Segment documents respecting Markdown headings, issue sections, and code snippets into `DocumentChunk` records.
-- **Remote Cloud Embedding**: Generate vector embeddings via a free cloud inference API with local disk caching to prevent duplicate API spend.
+Software engineering knowledge is fragmented across issues, PRs, commits, release notes, and documentation. Basic vector RAG fails on exact identifiers, misses multi-hop relationships, and hallucinates unsupported claims.
+
+VeritasOps addresses these issues through hybrid retrieval (Dense + BM25), Reciprocal Rank Fusion (RRF), cloud reranking (with non-ML RRF fallback), evidence sufficiency assessment, bounded corrective retrieval, and claim verification.
+
+**Core Research Question:**
+> *How much do hybrid retrieval, reranking, corrective retrieval, and claim verification improve evidence-grounded answers over software repositories, and what additional latency and computational cost do they introduce across cloud inference services?*
+
+---
+
+## 5. Functional Requirements --- Must Have
+
+- **Repository Ingestion**: Ingest `langchain-ai/langgraph` issues, pull requests, commits, releases, and documentation via GitHub REST API with pagination, rate-limit awareness, and raw JSONL caching.
+- **Provenance Preservation**: Maintain canonical URLs, source types, IDs, timestamps, and parent document relationships end to end.
+- **Streaming Normalization & Chunking**: Transform raw data into typed `SourceDocument` and `DocumentChunk` records using generator pipelines to respect the 8 GB RAM boundary.
 - **Dual Indexing**:
-  - Store vectors and metadata in a managed vector database (Qdrant Cloud Free Tier or lightweight local CPU file-storage fallback).
-  - Store BM25 keyword index over **identical chunk IDs** locally via CPU.
-- **Hybrid Retrieval & Fusion**: Dense semantic search + BM25 keyword search fused via Reciprocal Rank Fusion (RRF).
-- **Reranking**: Cloud-hosted cross-encoder reranker with an automatic, non-ML RRF fallback when reranker API is unavailable.
-- **Evidence Sufficiency Grading**: Assess whether retrieved evidence satisfies all facets of the query before generation.
-- **Bounded Corrective Retrieval**: Maximum of 3 retrieval attempts with targeted query reformulation when evidence is incomplete.
-- **Grounded Answer Generation**: Cloud LLM generates answers strictly grounded in retrieved evidence with inline citations.
-- **Claim Verification**: Verify material answer claims against cited evidence chunks (classifying as Supported, Contradicted, or Insufficient).
-- **Citation Validation**: Validate every citation against existing indexed source records and canonical GitHub URLs.
-- **Explicit Abstention**: Abstain when required evidence cannot be retrieved, clearly stating which facts could not be established.
-- **Cost & Latency Tracking**: Record stage-level latency, prompt/completion tokens, and estimated cost for every query.
-- **Evaluation & Ablation Framework**: Reproducible benchmark measuring retrieval, answer quality, agent loops, and cost.
-- **HTTP API & Minimal UI**: Expose workflow via FastAPI and demonstrate with a lightweight interface (Streamlit or Hugging Face Spaces).
+  - Remote Dense: Index vectors in Qdrant Cloud Free Tier (with local disk-cached embeddings).
+  - Local Sparse: Index lexical tokens in-memory using lightweight `rank-bm25` sharing **identical chunk IDs**.
+- **Hybrid Retrieval & Fusion**: Parallel dense and BM25 search merged via Reciprocal Rank Fusion ($k=60$).
+- **Cloud Reranking with Non-ML Fallback**: Remote cross-encoder reranking with an automatic fallback to pure RRF rank order if cloud reranking is disabled or unavailable.
+- **LangGraph Agent Loop**: Stateful workflow with an Evidence Grader, Bounded Query Reformulation (maximum 3 attempts), Grounded Generator, and Claim Verifier.
+- **Claim Verification & Citation Validation**: Verify material claims against cited chunks; validate citation URLs against authentic GitHub sources.
+- **Explicit Abstention**: Explicitly refuse to answer when evidence is absent, clearly identifying missing facts.
+- **Resource & Quota Telemetry**: Record peak/average RAM usage, stage latencies, token consumption, and estimated API cost ($0.000 for free tiers).
 
 ---
 
-## 8. Out of Scope for Version 1
+## 6. Out of Scope
 
-- Local GPU inference, local LLM execution (Ollama/vLLM), or fine-tuning models.
-- GraphRAG, Neo4j, or multi-agent swarms.
-- Autonomous repository modification or shell execution.
-- Ingestion of full source-code trees without targeted necessity.
-- Paid enterprise cloud infrastructure (e.g. AWS Bedrock, Azure OpenAI enterprise instances, paid Pinecone).
-- Multi-tenant user authentication or complex RBAC.
+- Local LLM execution, local GPU acceleration, or local model training.
+- Mandatory Docker, Kubernetes, Neo4j, or GraphRAG.
+- Full repository source-code tree ingestion.
+- Paid cloud subscriptions or credit-card-gated services.
 
 ---
 
-## 9. Data Acceptance Policy
-
-- **Accepted**: Genuine issues, PR descriptions and discussion context, commit metadata and commit messages, release notes/changelogs, and Markdown documentation.
-- **Rejected/Quarantined**: PR records returned via the issue API endpoint (deduplicated), records without traceable provenance, binary/build files, secrets/credentials, and unverified synthetic LLM summaries.
-- **Historical Content**: Closed or older issues/PRs are preserved to maintain engineering history.
-
----
-
-## 10. Success Measures & Acceptance Criteria
-
-- **Retrieval Metrics**: Recall@1, Recall@5, Recall@10, MRR, NDCG across lookup, semantic, and multi-hop queries.
-- **Answer Quality**: Faithfulness, citation correctness (100% resolvable canonical URLs), unsupported-claim rate near zero.
-- **Agent Reliability**: Bounded loop termination (100% within $\le 3$ retries), correct abstention on unanswerable benchmark questions.
-- **Operational Feasibility**: Zero cost for local hardware, operation within free-tier API quotas, average query latency documented.
-
----
-
-## 11. Definition of Done
+## 7. Definition of Done
 
 Version 1 is complete when:
-1. Ingestion of `langchain-ai/langgraph` is reproducible and verified in raw JSONL.
-2. Embeddings are generated remotely via cloud API and cached locally to prevent redundant costs.
-3. Dense (Qdrant Cloud/local fallback) and BM25 indices share identical chunk IDs.
-4. Hybrid retrieval, RRF, reranking (with RRF fallback), and bounded corrective retrieval function reliably.
-5. Evidence-grounded generation, claim verification, citation validation, and abstention are tested on a gold benchmark.
-6. Quota exhaustion and rate limits are handled gracefully without technical crashes.
-7. Ablation studies and operational costs are published.
-8. FastAPI endpoints and test harness pass with complete test coverage.
+1. The pipeline runs within the 1–2 GB RAM budget on the developer's Intel i5-1235U laptop.
+2. Ingestion produces reproducible raw JSONL files without memory spikes.
+3. Local Mock Mode passes 100% of unit tests offline.
+4. Cloud Inference Mode connects to free tiers (Groq/Gemini, HF, Qdrant Cloud) and generates cited answers.
+5. Corrective retrieval terminates deterministically within $\le 3$ retries.
+6. Ablation benchmarks, operational latencies, and RAM profiles are documented.
