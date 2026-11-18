@@ -11,17 +11,34 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
-    # Repository & Ingestion
+    # Orthogonal Configuration Dimensions
+    EXECUTION_MODE: str = "mock"             # mock | cloud
+    DEPLOYMENT_TARGET: str = "local"         # local | cloud
+    VECTOR_STORE: str = "memory/mock"        # memory/mock | qdrant_cloud
+    RERANKER_PROVIDER: str = "none"          # none | hosted_provider
+
+    # Repository & Ingestion Target
     GITHUB_TOKEN: Optional[str] = None
     REPOSITORY: str = "langchain-ai/langgraph"
 
-    # LLM Provider Configuration
-    LLM_PROVIDER: str = "openai"
+    # Primary Cloud LLM Provider
+    LLM_PROVIDER: str = "groq"
     LLM_API_KEY: Optional[str] = None
-    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_MODEL: str = "llama-3.3-70b-versatile"
+    LLM_TEMPERATURE: float = 0.0
 
-    # Embedding & Reranker Models
+    # Secondary Failover LLM Provider
+    SECONDARY_LLM_PROVIDER: Optional[str] = "gemini"
+    SECONDARY_LLM_API_KEY: Optional[str] = None
+    SECONDARY_LLM_MODEL: str = "gemini-2.0-flash"
+
+    # Embedding Provider Configuration
+    EMBEDDING_PROVIDER: str = "huggingface"
+    EMBEDDING_API_KEY: Optional[str] = None
     EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+
+    # Reranker Configuration
+    RERANKER_API_KEY: Optional[str] = None
     RERANKER_MODEL: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
     # Vector Database (Qdrant)
@@ -35,8 +52,20 @@ class Settings(BaseSettings):
     TOP_K_BM25: int = 20
     TOP_K_RERANKED: int = 5
 
-    # System & Logging
+    # Ingestion Budget Limits
+    MAX_ISSUES: int = 50
+    MAX_PULL_REQUESTS: int = 100
+    MAX_COMMENTS_PER_ITEM: int = 20
+    MAX_REVIEWS_PER_PR: int = 10
+    MAX_DOCS: int = 20
+    MAX_CHUNKS: int = 1000
+    EMBEDDING_BATCH_SIZE: int = 32
+    MAX_EMBEDDING_REQUESTS_PER_RUN: int = 100
+
+    # System, Caching & Telemetry
     LOG_LEVEL: str = "INFO"
+    ENABLE_SQLITE_CACHE: bool = True
+    PROFILE_MEMORY: bool = True
 
     # Directory Paths
     @property
@@ -58,6 +87,14 @@ class Settings(BaseSettings):
     @property
     def CHUNKS_DATA_DIR(self) -> Path:
         return self.DATA_DIR / "chunks"
+
+    @property
+    def CACHE_DIR(self) -> Path:
+        return self.DATA_DIR / "cache"
+
+    @property
+    def SQLITE_CACHE_PATH(self) -> Path:
+        return self.CACHE_DIR / "veritas_cache.db"
 
     @property
     def INDEXES_DIR(self) -> Path:

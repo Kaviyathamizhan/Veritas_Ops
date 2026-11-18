@@ -2,7 +2,7 @@
 
 ## VeritasOps: User Interface & Experience Specification
 
-**Version:** 1.2 (Hybrid Architecture & Resource-Conscious UI)  
+**Version:** 1.3 (Production-Grade Hybrid Architecture & Realistic Free-Tier Governance)  
 **Status:** Approved Visual & Interaction Design  
 
 ---
@@ -11,8 +11,8 @@
 
 ### 1.1 Target Hardware Specification
 - **Hardware Profile**: Intel Core i5-1235U, 8.00 GB RAM, Intel UHD Graphics (128 MB VRAM), Windows 11 64-bit.
-- **Frontend Footprint Boundary**: The web interface and backend combined must consume **$\le 500$ MB RAM** during local execution.
-- **No Heavy Build Systems**: Node.js/npm toolchains, heavy Webpack/Vite bundlers, and complex single-page React apps are excluded for Version 1. The interface is built using **Streamlit** (native Python) or server-rendered HTML/Tailwind, requiring zero separate node processes in memory.
+- **Frontend Memory Boundary**: The web interface and backend combined must consume **$\le 500$ MB RAM** during local execution.
+- **Lightweight Tooling**: Implemented in **Streamlit** (native Python) running directly inside `.venv`. No Node.js build processes, no npm daemons, no heavy frontend frameworks.
 
 ---
 
@@ -42,13 +42,13 @@ Create an information-dense, high-clarity developer workbench for repository inv
 
 ### 4.1 Header & System Status Bar
 - Left: `VeritasOps` logo badge + active target repository (`langchain-ai/langgraph`).
-- Center: **Execution Mode Pill**:
-  - `[MODE: LOCAL MOCK]` (Cyan) — 0 API usage, offline test harness.
-  - `[MODE: CLOUD INFERENCE]` (Green) — Live Groq/Gemini & Qdrant Cloud.
-  - `[MODE: CLOUD DEPLOYMENT]` (Purple) — Public hosted showcase.
+- Center: **Configuration Dimension Pills**:
+  - `[EXEC: MOCK]` (Cyan) or `[EXEC: CLOUD]` (Green)
+  - `[TARGET: LOCAL]` or `[TARGET: CLOUD]`
+  - `[STORE: QDRANT_CLOUD]` or `[STORE: MEMORY/MOCK]`
 - Right: Cloud Connectivity Status Pill:
   - Vector DB: `Qdrant Cloud: Connected` (or `Local CPU Store: Active`)
-  - LLM Provider: `Groq (Llama-3.1-8B)` / `Gemini (1.5 Flash)` / `Mock`
+  - LLM Provider: `Groq (Llama-3.3-70B)` / `Gemini (2.0 Flash)` / `Mock`
 
 ### 4.2 Main Investigation Column
 1. **Query Input Form**:
@@ -56,7 +56,7 @@ Create an information-dense, high-clarity developer workbench for repository inv
    - Filter chips (optional): `[Issues]` `[PRs]` `[Commits]` `[Releases]` `[Docs]`
    - Primary `Investigate` button with loading state.
 2. **Investigation Progress Bar (Active during execution)**:
-   - Visual step indicator: `[1. Query Analysis] ➔ [2. Hybrid Retrieval] ➔ [3. Evidence Grading] ➔ [4. Grounded Generation] ➔ [5. Verification]`
+   - Visual step indicator: `[1. Cache Check] ➔ [2. Hybrid Retrieval] ➔ [3. Evidence Grading] ➔ [4. Grounded Generation] ➔ [5. Verification]`
 3. **Answer & Evidence Container**:
    - **Direct Answer Block**: Clean markdown rendering with explicit inline citation markers like `[1]`, `[2]`.
    - **Limitations / Missing Facts Callout**: Rendered prominently in amber when facts are absent or inferred.
@@ -76,9 +76,10 @@ Each cited passage is presented as an individual **Evidence Card**:
 
 ### 4.4 Diagnostic Sidebar / Telemetry Drawer
 Displays real-time hardware and execution metrics:
-- Process Memory (RSS): e.g. `Local RAM: 218 MB`
+- Process Working-Set Memory (psutil RSS): e.g. `Working Set RAM: 218 MB (Target: ≤ 2000 MB)`
 - Latency Breakdown: Embedding (ms), Retrieval (ms), Reranking (ms), Generation (ms), Total (ms)
 - Token Usage & Estimated Cost: `Prompt: 820 | Completion: 94 | Cost: $0.000`
+- Active Provider & Failover Status: `Provider: groq (llama-3.3-70b-versatile) | Failover: standby`
 
 ### 4.5 Quota Exhaustion & Cloud Limitation Banner
 When cloud provider quotas are reached:

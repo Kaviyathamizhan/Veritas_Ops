@@ -2,7 +2,7 @@
 
 ## VeritasOps: Strongly Typed Data Contracts & Schemas
 
-**Version:** 1.2 (Hybrid Architecture & Resource-Telemetry Enabled)  
+**Version:** 1.3 (Production-Grade Hybrid Architecture & Realistic Free-Tier Governance)  
 **Status:** Approved Schema Specification  
 
 ---
@@ -11,10 +11,11 @@
 
 ### 1.1 Development Hardware Specifications
 - **Hardware Profile**: Intel Core i5-1235U, 8.00 GB RAM (~7.69 GB usable), Intel UHD Graphics (128 MB VRAM), Windows 11 64-bit.
+- **Working-Set Memory Budget**: Additional peak process RSS must remain strictly within **1.0 to 2.0 GB**.
 - **Data Model Memory Constraints**:
-  - All schemas must serialize and deserialize efficiently using Pydantic v2.
-  - Streaming readers must process `.jsonl` files line-by-line using Python generators (`yield`) without loading large lists of model instances into workstation RAM.
-  - Telemetry schemas explicitly capture process memory consumption (`rss_ram_mb`) alongside token and latency metrics.
+  - All schemas serialize and deserialize efficiently using Pydantic v2.
+  - Streaming readers process `.jsonl` files line-by-line using Python generators (`yield`) without buffering large lists of model instances in workstation RAM.
+  - Telemetry schemas explicitly capture process memory consumption (`peak_ram_rss_mb`) alongside token, latency, and provider attribution.
 
 ---
 
@@ -51,21 +52,39 @@ class DocumentChunk(BaseModel):
     chunk_index: int             # 0-indexed position within parent document
     section: Optional[str] = None # Section heading or comment boundary
     text: str                    # Chunk text content
+    content_sha256: str          # SHA256 hash of text for caching and deduplication
     token_count: int             # Estimated token count
     url: str                     # Canonical source URL
     metadata: Dict[str, Any] = Field(default_factory=dict)
 ```
 
-### 2.3 Local Embedding Cache Schema
-To prevent redundant cloud API calls, generated vectors are stored locally in `data/cache/embeddings.jsonl`:
+### 2.3 Persistent SQLite Cache Schemas
+All remote inference outputs and embeddings are persisted in `data/cache/veritas_cache.db`:
 
 ```python
 class EmbeddingCacheEntry(BaseModel):
-    text_sha256: str             # SHA256 hash of the normalized chunk text
     model_id: str                # e.g. "BAAI/bge-small-en-v1.5" or "mock-embed"
+    text_sha256: str             # SHA256 of normalized text
     embedding_dim: int           # e.g. 384
-    vector: List[float]          # Dense vector floats
+    vector: List[float]          # Dense float vector
     created_at: str              # ISO-8601 timestamp
+
+class LLMCompletionCacheEntry(BaseModel):
+    model_id: str                # e.g. "llama-3.3-70b-versatile"
+    prompt_version: str          # e.g. "v1.2"
+    prompt_sha256: str           # SHA256 of system + user prompt
+    temperature: float           # e.g. 0.0
+    response_json: str           # Serialized structured response
+    prompt_tokens: int
+    completion_tokens: int
+    created_at: str
+
+class RerankerCacheEntry(BaseModel):
+    model_id: str                # e.g. "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    query_sha256: str            # SHA256 of search query
+    candidate_ids_hash: str      # Hash of sorted candidate chunk IDs
+    ranked_scores_json: str      # Serialized list of (chunk_id, score)
+    created_at: str
 ```
 
 ### 2.4 DocumentRelationship
@@ -84,12 +103,14 @@ class DocumentRelationship(BaseModel):
 
 ## 3. Investigation & Agent Runtime State
 
-Typed LangGraph state tracking the complete investigation turn, including execution mode and RAM profiling:
+Typed LangGraph state tracking the complete investigation turn, including execution mode, provider failover, and RAM telemetry:
 
 ```python
 class AgentState(TypedDict):
-    # Execution Mode
-    execution_mode: str          # "mock" | "cloud" | "deployment"
+    # Configuration Dimensions
+    execution_mode: str          # "mock" | "cloud"
+    vector_store: str            # "memory/mock" | "qdrant_cloud"
+    reranker_provider: str       # "none" | "hosted_provider"
     
     # Input & Classification
     original_question: str
@@ -118,10 +139,11 @@ class AgentState(TypedDict):
     
     # Hardware & Cloud Telemetry
     llm_provider: str            # "groq" | "gemini" | "huggingface" | "mock"
-    llm_model: str               # "llama-3.1-8b-instant" | "mock-llm"
+    llm_model: str               # "llama-3.3-70b-versatile" | "gemini-2.0-flash" | "mock"
+    failover_occurred: bool      # True if secondary LLM was invoked
     embedding_model: str         # "BAAI/bge-small-en-v1.5" | "mock-embed"
     reranker_model: str          # "cross-encoder" | "none (rrf_fallback)" | "mock"
-    peak_ram_mb: float           # Peak memory during request execution
+    peak_ram_rss_mb: float       # Peak working-set memory during request (psutil RSS)
     latency_breakdown_ms: Dict[str, float]
     token_usage: Dict[str, int]  # {"prompt_tokens": N, "completion_tokens": M, "total_tokens": T}
     estimated_cost_usd: float    # $0.000 for free tiers and mock mode
@@ -189,8 +211,9 @@ class CitationItem(BaseModel):
     "retrieval_attempts": 1,
     "verification_status": "passed",
     "cloud_provider": "groq",
-    "llm_model": "llama-3.1-8b-instant",
-    "peak_ram_mb": 184.2,
+    "llm_model": "llama-3.3-70b-versatile",
+    "failover_occurred": false,
+    "peak_ram_rss_mb": 184.2,
     "latency_ms": 782.4,
     "tokens": {
       "prompt_tokens": 820,
@@ -227,15 +250,28 @@ class ExperimentResult(BaseModel):
     configuration_name: str      # "hybrid_rrf_no_reranker"
     retrieved_chunk_ids: List[str]
     generated_answer: str
-    citations_valid: bool
+    
+    # Rigorous Evaluation Metrics
+    recall_at_1: float
+    recall_at_5: float
+    recall_at_10: float
+    precision_at_5: float
+    mrr: float
+    ndcg_at_10: float
+    
+    citation_precision: float    # % of citations supporting claims
+    citation_recall: float       # % of claims with valid citations
     answer_faithful: bool
     unsupported_claims_count: int
     abstained: bool
     correct_abstention: bool
+    
+    # Operational Telemetry
     retrieval_attempts: int
     llm_provider: str
+    failover_occurred: bool
     latency_ms: float
-    peak_ram_mb: float           # Measured during ablation run
+    peak_ram_rss_mb: float       # Measured via psutil RSS
     total_tokens: int
     estimated_cost_usd: float
     created_at: str
