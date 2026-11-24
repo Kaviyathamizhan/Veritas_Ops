@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     EMBEDDING_PROVIDER: str = "huggingface"
     EMBEDDING_API_KEY: Optional[str] = None
     EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+    EMBEDDING_DIM: int = 384
 
     # Reranker Configuration
     RERANKER_API_KEY: Optional[str] = None
@@ -87,6 +88,10 @@ class Settings(BaseSettings):
     @property
     def CHUNKS_DATA_DIR(self) -> Path:
         return self.DATA_DIR / "chunks"
+
+    @property
+    def CHUNKS_FILE(self) -> Path:
+        return self.CHUNKS_DATA_DIR / "chunks.jsonl"
 
     @property
     def CACHE_DIR(self) -> Path:

@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 import re
-from typing import Dict, List, Optional, Tuple
-from rank_bm25 import BM25Okapi
+from typing import Dict, List, Optional, Tuple, Union
+from rank_bm25 import BM25Okapi, BM25Plus
 
 from src.processing.schemas import DocumentChunk
 from src.utils.logging import get_logger
@@ -24,7 +24,7 @@ class BM25Index:
     def __init__(self):
         self.chunk_ids: List[str] = []
         self.corpus_tokens: List[List[str]] = []
-        self._bm25: Optional[BM25Okapi] = None
+        self._bm25: Optional[Union[BM25Okapi, BM25Plus]] = None
 
     @property
     def is_built(self) -> bool:
@@ -41,7 +41,8 @@ class BM25Index:
             tokens = tokenize(chunk.text)
             self.corpus_tokens.append(tokens)
 
-        self._bm25 = BM25Okapi(self.corpus_tokens)
+        # BM25Plus avoids zero/negative IDF on small corpora while providing strong keyword ranking
+        self._bm25 = BM25Plus(self.corpus_tokens)
         logger.info("BM25 index successfully constructed with %d indexed chunks", len(self.chunk_ids))
 
     def save(self, dir_path: Path):
@@ -68,7 +69,7 @@ class BM25Index:
 
         self.chunk_ids = payload["chunk_ids"]
         self.corpus_tokens = payload["corpus_tokens"]
-        self._bm25 = BM25Okapi(self.corpus_tokens)
+        self._bm25 = BM25Plus(self.corpus_tokens)
         logger.info("Loaded BM25 index with %d chunks", len(self.chunk_ids))
 
     def search(self, query: str, top_k: int = 20) -> List[Tuple[str, float]]:
