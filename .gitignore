@@ -32,6 +32,8 @@ data/chunks/*
 !data/chunks/.gitkeep
 data/indexes/*
 !data/indexes/.gitkeep
+data/cache/*
+!data/cache/.gitkeep
 data/evaluation/*
 !data/evaluation/.gitkeep
 
