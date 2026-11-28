@@ -38,6 +38,8 @@ data/evaluation/*
 !data/evaluation/.gitkeep
 !data/evaluation/gold_questions.jsonl
 !data/evaluation/retrieval_baseline.json
+!data/evaluation/ablation_results.json
+!data/evaluation/ablation_report.md
 
 # IDE & Editor settings
 .idea/

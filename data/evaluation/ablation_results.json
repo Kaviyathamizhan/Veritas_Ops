@@ -1,0 +1,90 @@
+{
+  "timestamp": "2026-11-28T17:45:59.878761+00:00",
+  "execution_mode": "mock",
+  "configurations": {
+    "E0": {
+      "name": "E0",
+      "description": "No-Retrieval Control (Direct LLM generation)",
+      "citation_precision": 1.0,
+      "citation_recall@5": 0.0,
+      "hallucination_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "avg_latency_sec": 0.007,
+      "peak_ram_rss_mb": 58.43,
+      "ram_target_mb": 2000.0,
+      "total_questions": 20
+    },
+    "E1": {
+      "name": "E1",
+      "description": "Sparse-Only (BM25 keyword retrieval)",
+      "citation_precision": 1.0,
+      "citation_recall@5": 0.8333,
+      "hallucination_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "avg_latency_sec": 0.017,
+      "peak_ram_rss_mb": 59.34,
+      "ram_target_mb": 2000.0,
+      "total_questions": 20
+    },
+    "E2": {
+      "name": "E2",
+      "description": "Dense-Only (Embedding cosine similarity)",
+      "citation_precision": 1.0,
+      "citation_recall@5": 0.0,
+      "hallucination_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "avg_latency_sec": 0.062,
+      "peak_ram_rss_mb": 62.36,
+      "ram_target_mb": 2000.0,
+      "total_questions": 20
+    },
+    "E3": {
+      "name": "E3",
+      "description": "Hybrid RRF (BM25 + Dense RRF fusion)",
+      "citation_precision": 1.0,
+      "citation_recall@5": 0.7667,
+      "hallucination_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "avg_latency_sec": 0.076,
+      "peak_ram_rss_mb": 65.34,
+      "ram_target_mb": 2000.0,
+      "total_questions": 20
+    },
+    "E4": {
+      "name": "E4",
+      "description": "Hybrid + Reranker (RRF + Cross-Encoder)",
+      "citation_precision": 1.0,
+      "citation_recall@5": 0.7,
+      "hallucination_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "avg_latency_sec": 0.099,
+      "peak_ram_rss_mb": 68.48,
+      "ram_target_mb": 2000.0,
+      "total_questions": 20
+    },
+    "E5": {
+      "name": "E5",
+      "description": "Agentic Corrective RAG (LangGraph loops without Claim Verification)",
+      "citation_precision": 1.0,
+      "citation_recall@5": 0.7,
+      "hallucination_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "avg_latency_sec": 0.469,
+      "peak_ram_rss_mb": 25.52,
+      "ram_target_mb": 2000.0,
+      "total_questions": 20
+    },
+    "E6": {
+      "name": "E6",
+      "description": "Full VeritasOps (LangGraph + Claim Verification + Citations + Honest Abstention)",
+      "citation_precision": 1.0,
+      "citation_recall@5": 0.7,
+      "hallucination_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "avg_latency_sec": 0.225,
+      "peak_ram_rss_mb": 29.96,
+      "ram_target_mb": 2000.0,
+      "total_questions": 20
+    }
+  }
+}

@@ -114,6 +114,7 @@ class VeritasAgent:
             "query": query,
             "answer": final_state.get("final_answer", ""),
             "is_abstention": final_state.get("is_abstention", False),
+            "retrieved_chunk_ids": [c.chunk_id for c in final_state.get("retrieved_chunks", [])],
             "citations": [c.model_dump() for c in final_state.get("citations", [])],
             "claims": [c.model_dump() for c in final_state.get("claims", [])],
             "retrieval_attempts": final_state.get("retrieval_attempts", 1),
