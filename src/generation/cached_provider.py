@@ -9,7 +9,7 @@ from src.utils.logging import get_logger
 
 logger = get_logger("generation.cached")
 
-PROMPT_VERSION = "v1.0"
+PROMPT_VERSION = "v1.1"
 
 
 def _hash_text(text: str) -> str:

@@ -67,17 +67,29 @@ class MockLLMProvider:
             # Extract first passage snippet for deterministic grounding
             passage_match = re.search(r"\[1\].*?\n(.*?)(?=\n\[\d+\]|\n\nPlease|\Z)", prompt, re.DOTALL)
             summary = "Based on repository records, the changes are documented in the tracked files"
+            second_line = ""
             if passage_match:
-                first_line = passage_match.group(1).strip().splitlines()[0]
-                summary = first_line[:120].strip()
+                lines = [line.strip() for line in passage_match.group(1).strip().splitlines() if line.strip()]
+                if lines:
+                    summary = lines[0][:120].strip()
+                if len(lines) > 1:
+                    second_line = lines[1][:120].strip()
 
-            content = (
-                f"### Answer\n"
-                f"{summary} [1]. Further details are corroborated by the associated repository entries [1].\n\n"
-                f"### Key Claims\n"
-                f"- {summary} [1]\n"
-                f"- Associated entries provide verification for these details [1]\n"
-            )
+            if second_line:
+                content = (
+                    f"### Answer\n"
+                    f"{summary} [1]. {second_line} [1].\n\n"
+                    f"### Key Claims\n"
+                    f"- {summary} [1]\n"
+                    f"- {second_line} [1]\n"
+                )
+            else:
+                content = (
+                    f"### Answer\n"
+                    f"{summary} [1].\n\n"
+                    f"### Key Claims\n"
+                    f"- {summary} [1]\n"
+                )
 
         prompt_tokens = len(prompt.split())
         completion_tokens = len(content.split())
