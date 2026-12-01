@@ -33,10 +33,15 @@ def create_agent_graph(
     def retrieve_node(state: AgentState) -> Dict[str, Any]:
         attempt = state.get("retrieval_attempts", 0) + 1
         query = state.get("query", "")
+        source_filter = state.get("source_type_filter")
         logger.info("[Node: retrieve] Attempt %d: '%s'", attempt, query)
 
-        # Retrieve top 5 candidates using hybrid fusion
-        new_hits = retriever.retrieve(query=query, mode="hybrid", top_k=5, rerank=True)
+        # Retrieve top candidates using hybrid fusion (fetch more if filtering)
+        fetch_top_k = 15 if source_filter else 5
+        new_hits = retriever.retrieve(query=query, mode="hybrid", top_k=fetch_top_k, rerank=True)
+        if source_filter:
+            allowed = {s.lower() for s in source_filter}
+            new_hits = [h for h in new_hits if h.source_type.lower() in allowed][:5]
 
         # Accumulate and deduplicate chunks by chunk_id
         existing = state.get("retrieved_chunks", [])

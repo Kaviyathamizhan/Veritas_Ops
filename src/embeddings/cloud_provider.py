@@ -87,3 +87,6 @@ class HuggingFaceEmbeddingProvider:
     def embed_query(self, query: str) -> List[float]:
         results = self._call_api([query])
         return results[0]
+
+
+CloudEmbeddingProvider = HuggingFaceEmbeddingProvider

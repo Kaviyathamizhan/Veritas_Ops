@@ -9,6 +9,7 @@ class AgentState(TypedDict, total=False):
     """LangGraph agent state tracking multi-step investigation."""
     query: str
     original_query: str
+    source_type_filter: Optional[List[str]]
     reformulation_history: List[str]
     retrieval_attempts: int
     max_retrieval_attempts: int

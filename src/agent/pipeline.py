@@ -82,7 +82,11 @@ class VeritasAgent:
             max_retrieval_attempts=self.max_attempts,
         )
 
-    def investigate(self, query: str) -> Dict[str, Any]:
+    def investigate(
+        self,
+        query: str,
+        source_type_filter: Optional[list[str]] = None,
+    ) -> Dict[str, Any]:
         """
         Executes end-to-end repository investigation using the LangGraph state machine.
         """
@@ -93,6 +97,7 @@ class VeritasAgent:
         initial_state: AgentState = {
             "query": query,
             "original_query": query,
+            "source_type_filter": source_type_filter,
             "reformulation_history": [],
             "retrieval_attempts": 0,
             "max_retrieval_attempts": self.max_attempts,
@@ -109,17 +114,43 @@ class VeritasAgent:
         duration = round(time.perf_counter() - start_time, 3)
         process = psutil.Process()
         peak_rss = round(process.memory_info().rss / (1024 * 1024), 2)
+        gen_resp = final_state.get("generation_response")
+        retrieved_chunks = final_state.get("retrieved_chunks", [])
 
         return {
             "query": query,
             "answer": final_state.get("final_answer", ""),
             "is_abstention": final_state.get("is_abstention", False),
-            "retrieved_chunk_ids": [c.chunk_id for c in final_state.get("retrieved_chunks", [])],
+            "abstention_reason": (
+                final_state.get("insufficiency_reason")
+                if final_state.get("is_abstention", False)
+                else None
+            ),
+            "retrieved_chunk_ids": [c.chunk_id for c in retrieved_chunks],
+            "evidence_chunks": [
+                {
+                    "chunk_id": c.chunk_id,
+                    "document_id": c.document_id,
+                    "source_type": c.source_type,
+                    "section": c.section,
+                    "url": c.url,
+                    "score": c.score,
+                    "rank": c.rank,
+                    "text": c.text,
+                }
+                for c in retrieved_chunks
+            ],
             "citations": [c.model_dump() for c in final_state.get("citations", [])],
             "claims": [c.model_dump() for c in final_state.get("claims", [])],
+            "all_claims_supported": final_state.get("all_claims_supported", False),
             "retrieval_attempts": final_state.get("retrieval_attempts", 1),
             "reformulation_history": final_state.get("reformulation_history", []),
             "trace_steps": final_state.get("trace_steps", []),
+            "model_used": gen_resp.model_used if gen_resp else self.generator.llm_provider.model_name,
+            "provider_used": gen_resp.provider_used if gen_resp else self.generator.llm_provider.provider_name,
+            "prompt_tokens": gen_resp.prompt_tokens if gen_resp else 0,
+            "completion_tokens": gen_resp.completion_tokens if gen_resp else 0,
+            "from_cache": gen_resp.from_cache if gen_resp else False,
             "execution_time_sec": duration,
             "peak_ram_rss_mb": peak_rss,
             "execution_mode": settings.EXECUTION_MODE,
